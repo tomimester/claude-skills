@@ -1,6 +1,6 @@
 ---
 name: appify
-description: Turn one of Tomi's existing web projects (Next.js webapp, WordPress educational/content site, or other) into a native iOS app on the App Store, using the proven Mászóedzés architecture — React Native/Expo app, JSON API + one-time-code auth hand-off, offline outbox, Codemagic → TestFlight CI, and the full App Store submission pipeline. Use when the user says "appify", "make an iOS app from this", "turn this site into an app", or "App Store version of this project".
+description: Turn one of Tomi's existing web projects (Next.js webapp, WordPress educational/content site, or other) into a native iOS app on the App Store, using the proven Mászóedzés architecture — React Native/Expo app, JSON API + one-time-code auth hand-off, offline outbox, Codemagic → TestFlight CI, and the full App Store submission pipeline. Also covers taking an app international (second language + second domain, multi-locale App Store listing). Use when the user says "appify", "make an iOS app from this", "turn this site into an app", "App Store version of this project", or asks to internationalize / add a language or a second domain to one of these apps.
 ---
 
 # Appify — web project → iOS App Store app
@@ -31,6 +31,14 @@ guideline 4.8: offering Google login forces adding Sign in with Apple),
 offline scope for v1, and whether the web UI or the new native UI is the
 design etalon going forward (Mászóedzés lesson: pick ONE, put it in the
 project handoff file).
+
+Also ask: **is this app intended for the local market only, or international
+eventually?** If international is even likely, read
+`references/i18n-multidomain.md` § 1 now and keep the copy translatable from
+day 1 (no hardcoded user-facing strings in route handlers/emails, dates
+formatted with an explicit locale). Retrofitting is a whole extra phase
+(Phase 8) — and the App Store listing decision in § 7 is much cheaper to get
+right the first time than to unwind later.
 
 ## Phase 1 — Backend: JSON API + token auth
 
@@ -88,6 +96,21 @@ Read `references/architecture.md` § Auth. The three flows and their traps:
   lingering auth session and guard against double-redeem of the single-use
   code. This bug only reproduces in a standalone build, not Expo Go — test
   it on TestFlight before believing it works.
+- **Pin `AUTH_URL` (v5 / `NEXTAUTH_URL` v4) to the public origin.** Behind
+  nginx the OAuth *callback* handler derives its base URL from the internal
+  request URL (`127.0.0.1:<port>`) — the authorize leg reads the `Host` header
+  and looks fine, so OAuth starts correctly and then dies after "Sign in" with
+  a `https://localhost:<port>/…` "can't connect to the server" page. Only
+  fresh logins hit it (an existing session skips the token exchange), i.e. the
+  App Review population. `trustHost: true` does NOT cover this. Curl check +
+  full explanation in `references/i18n-multidomain.md` § 2.
+- **Offering 2+ sign-in methods? Set `allowDangerousEmailAccountLinking: true`
+  on the verified-email providers** (Google, Apple). Otherwise a user who
+  signed up with one and returns with another hits `OAuthAccountNotLinked`
+  and bounces back to the login screen in a silent infinite loop. Guideline
+  4.8 forces Apple alongside Google, so this affects nearly every project.
+  Safe for Google/Apple/magic-link (all verify email ownership); never enable
+  it for a provider that doesn't. See `references/i18n-multidomain.md` § 3.
 - Store the token in expo-secure-store; validate on cold start via `/me`.
 
 ## Phase 4 — Offline (if in scope)
@@ -152,6 +175,35 @@ reviewer sign-in notes for password-less apps, Content Rights, and pricing.
 Drive the user one step at a time; they do the console clicks, you verify
 and prepare every text/asset.
 
+## Phase 8 — Going international (second language + second domain)
+
+Read `references/i18n-multidomain.md` — the whole playbook, including several
+traps that cost real hours. Usually a follow-up cycle after v1 ships, but decide
+the **default language rule** with the user before writing any of it ("English
+unless the local domain or a local-language device" is the pattern that worked).
+
+- **Web: one build + one PM2 process PER DOMAIN**, locale pinned per process by
+  env var (`SITE_LOCALE`). Do NOT derive the locale from the request host in a
+  root layout — a soft navigation (`<Link>`/Back) does a partial RSC render that
+  skips the root layout, so the language silently reverts. That bug reads as
+  "correct on reload, wrong after pressing Back". § 1 has the full table of
+  approaches that fail.
+- **Re-run the OAuth callback curl check on the NEW domain** (§ 2) and register
+  the new origin's callback URL with every provider. Adding a domain
+  re-introduces the `AUTH_URL` trap.
+- **Hunt the localization leaks** (§ 4): HTML hardcoded inside route handlers,
+  the transactional email SENDER NAME, subject lines, every date/number format,
+  `<html lang>`, titles/meta. The UI catalog is the easy 90%; these are the
+  visible 10%. Only a real end-to-end run in the target language finds them.
+- **Native**: open the web login on the domain matching the app's locale — safe
+  because the hand-off returns to the app's URL scheme and the code is redeemed
+  against the fixed API base. Localized bundle display name via app.json
+  `locales`. Apple's Sign-in-with-Apple sheet shows the ASC name and is not
+  fixable in code (§ 6).
+- **App Store Connect: fix the localization slot FIRST** (§ 7) — first listings
+  are usually typed in the local language into the "English (U.S.)" slot, and
+  adding real English on top destroys the home-market listing.
+
 ## Working agreements (apply throughout)
 
 - iOS-first: build/approve UX on native, then mirror to any web client in
@@ -159,7 +211,22 @@ and prepare every text/asset.
 - Commit + push at meaningful working checkpoints without asking.
 - After every server change: build, restart, then curl-verify the LIVE site
   (a replaced build dir under a running server = broken chunks until
-  restart).
+  restart). With multiple instances, restart ALL of them — they share one
+  build dir. Env-var changes need `pm2 restart ecosystem.config.js
+  --update-env`; a plain `pm2 restart <name>` silently reuses the old env and
+  you'll "verify" a fix that never loaded.
+- **Never bump the app's marketing version for a TestFlight build.** Build
+  numbers auto-increment in CI and are what distinguish uploads; the version
+  string (1.1 → 1.2) changes only for an actual App Store release. Confirm
+  what shipped publicly before bumping — an unasked bump is a real annoyance.
+- **Distinguish server-side fixes from ones needing a rebuild, and say which
+  it is.** Auth/config/backend fixes go live on deploy and the owner can
+  retest on the CURRENT TestFlight build immediately; only native-code changes
+  need a new CI build. Stating this every time saves pointless build cycles.
+- When a user reports a broken flow, get the SERVER LOG for that attempt
+  (`pm2 logs <name> --err --lines 40 --nostream`) before theorizing. Auth
+  libraries report the real cause there while showing the user a generic
+  bounce back to the login screen.
 - Verify with throwaway users/data on the live system, then clean up —
   ideally through the app's own deletion path, which tests it for free.
 - Keep a per-project `AGENT_ONBOARDING.md` (the `handoff` skill) from day 1.

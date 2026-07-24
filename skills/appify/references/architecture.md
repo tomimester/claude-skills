@@ -110,8 +110,25 @@ Traps (all hit in production, all solved in the reference code):
   link don't double-spend the single-use code.
 - **Only reproducible in a standalone build** — Expo Go behaves differently.
   Always retest all login paths on TestFlight.
+- **`AUTH_URL` must be pinned to the public origin behind a reverse proxy.**
+  The authorize leg reads the `Host` header (correct), but the library's own
+  callback handler derives its base from the internal request URL
+  (`127.0.0.1:<port>`), so the token exchange sends a mismatched
+  `redirect_uri` and the flow ends on `https://localhost:<port>/…`. Only
+  fresh logins reach it — same blind spot as the WebKit trap above.
+  `trustHost: true` is not enough. Curl check in `i18n-multidomain.md` § 2.
+- **`OAuthAccountNotLinked` = silent infinite login loop.** With 2+ sign-in
+  methods (and 4.8 forces that), a user returning via a different provider
+  with the same email is bounced back to the login screen with no visible
+  error; the reason is only in the server log. Set
+  `allowDangerousEmailAccountLinking: true` on verified-email providers
+  (Google, Apple) — details and the safety caveat in `i18n-multidomain.md`
+  § 3.
 - Cold start: validate stored token via `GET /me`; on 401 clear it.
 - Sign-out must also wipe the local cache/outbox (it belongs to the user).
+- **Read the server log before theorizing about any auth bug** — the user
+  sees a generic bounce; `pm2 logs <name> --err --lines 40 --nostream` names
+  the actual cause.
 
 ## Offline outbox (`native/src/lib/store.ts`)
 

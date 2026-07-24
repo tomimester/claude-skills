@@ -65,6 +65,16 @@ asset and verify each gate before moving on.
 
 ## C. App Store Connect listing (per-field)
 
+- ⚠️ **If the app will ever be multi-language, fix the localization slot
+  BEFORE writing listing copy** — first listings are typically typed in the
+  local language into the default "English (U.S.)" slot, and later adding real
+  English on top destroys the home-market listing. Order and per-localization
+  field list: `i18n-multidomain.md` § 7. Each localization gets its OWN
+  domain's legal URLs.
+- **Version vs build number**: build numbers auto-increment per upload (CI);
+  the marketing **version** string changes only for an actual App Store
+  release — never bump it just to make a TestFlight build. Confirm what
+  shipped publicly before bumping.
 - **Name** ≤30, **Subtitle** ≤30, **Promotional Text** ≤170, **Description**
   ≤4000, **Keywords** ≤100 chars INCLUDING commas/spaces (drop spaces after
   commas if tight; don't repeat words already in name/subtitle — Apple
