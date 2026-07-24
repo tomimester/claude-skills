@@ -48,6 +48,22 @@ PER APP you need:
   `app-store-connect get-latest-testflight-build-number <ASC_APP_ID>` + 1
   (with a floor). Never hardcode; parallel version trains in TestFlight are
   confusing (a stray train can just be expired in ASC).
+- **⚠️ Make the fallback land ABOVE reality, and make failures loud.** The
+  classic bug: `LATEST=$(... 2>/dev/null)` with a `FLOOR` set once and never
+  revisited. When the query fails, stderr is swallowed, `LATEST=0`, and the
+  build number falls back to `FLOOR+1` — *below* what's already uploaded. The
+  collision surfaces only at **upload**, after a full ~20-minute build
+  (`ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE`, HTTP 409, "The bundle version
+  must be higher than the previously uploaded version"). Rules:
+  - `FLOOR` is a **known high-water mark**, not a guess — bump it as ASC's
+    latest passes it, never lower it.
+  - Capture the query with `2>&1`, echo it, and warn explicitly when falling
+    back. Never silently discard it.
+  - **Verify the number actually applied** (`agvtool what-version -terse`)
+    and fail the step on mismatch. `expo prebuild` regenerates `ios/` every
+    run — and renaming the app renames the project — so a silently-failed
+    `agvtool` ships the default `1` and dies the same way, 20 minutes later.
+  Cheap step, catches both failure modes in seconds instead of at upload.
 
 ## Expo specifics in the workflow
 
