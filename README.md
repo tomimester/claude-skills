@@ -45,6 +45,7 @@ hand-made skill dir that already exists.
 | **`/onboard`** | Start of session — read the project's `AGENT_ONBOARDING.md` (+ `CLAUDE.md`/README), get up to speed, continue from "Next steps". |
 | **`/handoff`** | End of session — create/refresh `AGENT_ONBOARDING.md` (what's done, where we are, next steps) so the next agent picks up exactly here; commit & push. |
 | **`/appify`** | Turn an existing web project (webapp or WordPress site) into a native iOS App Store app — RN/Expo + JSON API + auth hand-off + Codemagic→TestFlight + the full submission pipeline, as proven on Mászóedzés. |
+| **`/learning-site-mcp`** | Give a course, knowledge base or community site an MCP connector so members can use its material inside their own AI (claude.ai, ChatGPT, Claude Code, Cursor): intake questions → knowledge base + topic map → tools with cited sources → keys + OAuth sign-in → privacy (no member text stored), abuse controls, quality test, legal text, measured pilot. Includes an outside-in smoke-test script. |
 
 ## Add a new skill
 
