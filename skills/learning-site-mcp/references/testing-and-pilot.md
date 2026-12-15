@@ -35,6 +35,9 @@ Phase 3, before tuning anything.
   - the owner's own list.
   Mix easy lookups, vague goals ("I want to get into X"), project questions, and some questions the site truly
   doesn't cover.
+  If no real member wording is available yet, write the set yourself from the KB outline **before** the search
+  exists, so you can't tune the questions to the engine. Label those scores optimistic. During the pilot, add real
+  questions from the content gaps and topic ideas, and build a fresh holdout from them.
 - **Expected results:** the item(s), and the time range where possible, that a good answer must cite; or
   `not_covered`.
 - **Holdout:** set aside about a third as a holdout and never look at its results while tuning. Score it only at
@@ -58,11 +61,20 @@ answers, not just the tool results: Did it cite? Did it link the right minute? D
 | --- | --- | --- |
 | claude.ai (web, then desktop or mobile) | OAuth | Connect, 3–5 questions, citations and links work, Disconnect cuts access, reconnect |
 | ChatGPT | OAuth | The same; also that it calls the tools rather than answering from memory |
-| Claude Code | Key | `claude mcp add …`, one question, one learning path, revoke the key → refused |
+| Claude Code | Key or OAuth | `claude mcp add …`, one question, one learning path, revoke the key → refused |
+| Codex | Key or OAuth | Config entry works, one question |
 | Cursor / other editor | Key | Optional; config snippet works |
 
 The owner does the UI parts. You confirm from the log (tool, status, time; no text) that the calls arrived as
 expected, and from the OAuth log that a token refresh happened after the first hour.
+
+- **Check the app column.** After each app's first session, the call log should show that app under its own
+  name. A generic label means the connection's client name isn't reaching the log.
+- **Check which path was tested.** Claude Code can inherit a member's claude.ai connectors, so a "Claude Code
+  test" may run through the claude.ai connection and never touch the key or its own sign-in. The log's connection
+  tells you which one it was.
+- **The owner may not test every app.** Testing the main apps live and moving the rest to the pilot is a fair
+  call. Record it in the plan, and confirm those apps later from the log's app column.
 
 ## §4 Write-path and mail tests
 
@@ -74,6 +86,12 @@ expected, and from the OAuth log that a token refresh happened after the first h
   writes in tests.
 - Rate-limit tests trigger real limits and may pollute event logs. Run them from a known IP, then clean up only
   the entries your test created.
+- **The no-text check (Phase 7):** run a real session over HTTP with a temporary key. Put unique marker words, and
+  a made-up name, into every argument of every tool. Then search every table, the settings store, the cache keys
+  and every log you can read for them. Expect no hits, except the feedback text you explicitly agreed to send.
+  Delete the key and the test rows afterwards.
+- **Retention job:** run it inside a rolled-back transaction with rows it should delete. Count before, after and
+  after the rollback, and check that every statement ran without errors.
 
 ## §5 Pilot
 
@@ -106,5 +124,10 @@ expected, and from the OAuth log that a token refresh happened after the first h
   Text from members appears only as consented anonymous topic ideas, labelled as member-written data.
 - **Widen access** in steps (the next activity band, then all members). Before each step, check the daily cap
   against real usage and update the member page.
+- **Dry-run every new access rule** before switching it on. Run it read-only on live data and show the owner who
+  would gain and who would lose access. Role-based access and payment records often disagree: hand-added
+  accounts with no orders, refunded orders that kept their role, paused subscriptions. Each group needs a decision
+  before the switch, not after.
+- Re-read the balancing test and the legal texts when access widens (legal-text.md §6).
 - **Keep the KB current:** an enrichment pass for every new item, then `whats_new` picks it up.
 - Keep the kill switch and the suspend button working. Test the kill switch once after every major change.

@@ -26,6 +26,9 @@ the project's private files. Never put them anywhere public.
 - [ ] **Logs hold no text and no secrets:** inspect the call log, the OAuth event log, the PHP or application error
       log and debug options after a test conversation (privacy-and-feedback.md §1).
 - [ ] **Public artefacts carry no site internals:** plugin packages, marketplace files, documentation and this skill.
+- [ ] **Other MCP and OAuth servers on the site:** list every MCP endpoint, OAuth server and agent-discovery file
+      that the platform, its plugins or the host serve (server-and-auth.md §1). Each is another way in. Switch
+      off the ones the owner doesn't use, and request their URLs afterwards to confirm they're gone.
 
 ## §2 Authentication
 
@@ -132,6 +135,12 @@ Pick the actual numbers from pilot data and keep them in the project's private c
 - After each deploy, request the endpoint and the member page, and watch the error log for a few minutes.
 - If the site runs a bytecode cache (e.g. OPcache with timestamp checks), wait a moment after deploying before
   testing, or you may be testing the old code.
+- **One-off check scripts on a live server.** When the app's own CLI can't run as your user, a temporary script
+  behind a long random token can run a read-only check over HTTP. Give it a new filename every time (a bytecode
+  cache can keep serving an old file under the same name), compare the token in constant time, and delete it
+  right after the request. It may run before parts of the app that load only on certain pages, so read stored
+  data directly instead of calling into those parts.
+- Keep a rollback line for every deploy in the plan: which backup to restore, and what else to undo.
 
 ## §7 Reporting the review
 

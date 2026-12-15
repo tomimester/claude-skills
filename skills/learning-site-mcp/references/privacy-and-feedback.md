@@ -1,7 +1,7 @@
-# Privacy, logging, feedback, legal text
+# Privacy, logging, feedback, data inventory
 
 Contents: §1 Why member text is never stored · §2 What to log · §3 Admin views · §4 Feedback design ·
-§5 Legal text drafts
+§5 Data inventory and retention · The legal texts are in `legal-text.md`
 
 ## §1 Why member text is never stored
 
@@ -39,15 +39,16 @@ One row per tool call:
 | --- | --- |
 | time | Site timezone; note it, because web server logs are often UTC |
 | connection id | Key or OAuth connection (which resolves to the member) |
+| app | The client's name for an OAuth connection (resolved from the connection row when you log the call), or "key". After each app's first live session, check that it shows up under its own name |
 | tool, status | ok / error / limited / refused |
 | returned item ids | Cards, chapters and items you sent back, which can be audited without any text |
 | topic ids | Matched at call time against **your own** topic map; a closed vocabulary you wrote, so it carries no member words |
 | coverage | found / partial / not_covered |
-| network | A keyed HMAC of the IP, truncated. AI providers' ranges are collapsed to one value per provider |
+| network | A keyed HMAC of the network (the IPv4 /24 or IPv6 /48), truncated, never the address itself. AI providers' ranges are collapsed to one value per provider name |
 | rephrase flag | Whether this call looks like a rephrasing of the previous one. Compute it from a short-lived (≈2 minutes) cache entry of keyed word hashes; the hashes are never written to the database |
 | follow-up flag | Whether the member opened a resource you recommended, e.g. via `get_lesson` |
 
-- Retention is short (e.g. 30–90 days), deleted automatically by a scheduled job. Monthly aggregates can be kept
+- Retention is short (e.g. 30–90 days), deleted automatically by a daily job (§5). Monthly aggregates can be kept
   without member ids.
 - The client name and version from `initialize` can be kept per connection (useful for support). No other
   fingerprinting.
@@ -82,7 +83,10 @@ There are two kinds of feedback, with different rules, because they carry differ
 **Text** (a comment, or a missing-topic idea)
 - Sent **only after the member explicitly agrees.** The AI shows the exact text it wants to send, asks once, and
   sends with `member_agreed: true`. The server refuses text without it.
-- Stored **anonymously:** no member id, no log row, no voter hash, and it doesn't count as a vote.
+- Stored **anonymously:** no member id, no log row, no voter hash, and it doesn't count as a vote. Store the
+  **day only**, not the time: a timestamp lets anyone match the text to the member's calls in the log.
+- Because it is anonymous, it can't be found later by member. If someone asks for it to be deleted, they have to
+  describe what they wrote. Say so in the privacy text (legal-text.md §3).
 - A **sitewide daily cap** (in the tens) limits flooding, since anonymous text can't be limited per member.
 - The tool description and the server instructions carry the no-pestering rules:
   - never ask for feedback unprompted;
@@ -105,33 +109,33 @@ next without you ever storing questions.
 - Show bug reports to the owner and go through them together. Don't fix things automatically from feedback.
 - `send_feedback` is insert-only. Nothing in the connector can update or delete.
 
-## §5 Legal text drafts
+## §5 Data inventory and retention
 
-Draft these in the site's language. The owner applies them, with their lawyer if they have one, and the
-connector goes live only after the texts are published.
+Start a data inventory in the plan when the endpoint first stores anything (Phase 5), and update it in every
+phase that adds or changes stored data. Without it, the member page's privacy box gets rewritten every phase, and
+by the time the legal text is written, the text and the code disagree.
 
-**Privacy policy:** a new section for the connector covering:
-- what it is: members connect their own AI app, which calls the site's tools to read course content;
-- **data processed:** account id; key or connection metadata (label, app name, created, last used); the call log
-  fields (time, tool, returned item ids, matched topic ids from our own topic list, a hashed network identifier);
-  anonymous feedback text the member agreed to send;
-- **not stored:** the text of questions, project descriptions or any other argument the member's AI sends;
-- purposes (providing the service, security and abuse prevention, improving the material) and legal basis
-  (usually the membership contract and legitimate interest; the lawyer decides);
-- retention (e.g. 30–90 days for the log, then aggregates without member ids);
-- **the AI provider:** the member chooses it, and it processes the conversation under the member's own agreement
-  with that provider. The site receives only the tool calls;
-- e-mails sent for security (a new key, a new app connected);
-- the usual rights and contact details.
+| Data | Where | Kept for | Why (legal basis) | Deleted by |
+| --- | --- | --- | --- | --- |
+| Keys and app connections (label, app, created, last used, revoked) | connection table | while valid, then a short period after revocation | providing the service (contract) | daily job |
+| Access and refresh tokens (hashes) | token table | until they expire, then a day | providing the service | daily job |
+| Call log | usage table | e.g. 30–90 days, then aggregates without member ids | security, abuse prevention (legitimate interest) | daily job |
+| Ratings (keyed member hash) | feedback table | e.g. 1–2 years | improving the material (legitimate interest) | daily job |
+| Consented feedback text (day only) | feedback table | e.g. 1–2 years | consent | daily job |
+| Failed-auth counters (hashed IP) | cache | minutes | security | cache expiry |
+| Suspensions | settings | until lifted or the account is deleted | abuse prevention | daily job |
+| Owner alert e-mails (contain the member's name, e-mail and a usage profile) | owner's mailbox | as long as the case needs | abuse prevention | the owner |
+| Member notices (new key, new app) | member's mailbox | not stored by the site | account security | – |
 
-**Terms of service:** additions covering:
-- personal use only; keys and connections may not be shared;
-- no bulk downloading, scraping, building datasets, or training models on the content;
-- fair-use daily limits, which may change;
-- the site may limit or suspend access in case of misuse, and may change or end the feature (say "pilot" while it
-  is one);
-- AI answers can be wrong: the site's material is the source, and the member should check the cited part.
+The examples above are a starting point; fill in the real periods with the owner.
 
-**Member-page privacy box:** about four short sentences matching the policy. For example: "Your AI sends us
-short searches and gets back course material with sources. We record which tools were used and what we returned,
-not what you wrote. The rest of your conversation stays between you and your AI app. Details: privacy policy."
+**Make every period true in code:**
+- One daily job enforces all of them. Run it on every day, never "on 1 request in N": the privacy text promises
+  these periods.
+- **Deleted accounts:** the job also removes the keys, connections, tokens, call-log rows and suspension of any
+  account that no longer exists. Without this step, a deleted member's data stays until the log period runs out,
+  or for good.
+- Test the job inside a rolled-back transaction: count the rows before and after, and check that every statement
+  runs without errors.
+- Before the legal text goes live, read each promise in it ("within a day", "after 90 days", "anonymously")
+  against the code that makes it true.

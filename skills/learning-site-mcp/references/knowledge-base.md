@@ -19,9 +19,14 @@ Before collecting anything, map where material actually sits. On real sites it i
 | Attachments | Slide PDFs, notebooks, datasets, zip bundles of course material |
 | Separate systems | Code repositories, a blog, a newsletter archive, recordings of live sessions |
 
-Write an inventory table: item id, title, type, length, transcript (yes / auto / no), materials, and in scope
-(yes/no) with the reason. The owner signs it off. Keep a missing-materials list (slides that were never uploaded,
-lessons without captions) as a separate item for the owner. It is not a blocker unless they say so.
+Write an inventory table: item id, title, type, length, transcript (yes / auto / no), materials, deep link, and in
+scope (yes/no) with the reason. The owner signs it off. The deep-link column records how a member can be sent to
+the exact spot: a start time on the lesson page, an anchor in a guide, or nothing. Some content types usually
+have no deep link, such as Q&A recordings, bonus videos hosted elsewhere, or newsletter archives. Decide with the
+owner how each is cited, and which external links members may get at all.
+
+Keep a missing-materials list (slides that were never uploaded, lessons without captions) as a separate item for
+the owner. It is not a blocker unless they say so.
 
 Scope is a product decision. "Everything" is rarely right: basics courses can drown out the specialist material
 members actually come for. Ask which collections are in, and write down why the others are out.
@@ -146,7 +151,13 @@ that lexical search can't fix.
 - **Word forms:** inflected languages need stemming or prefix matching. Fixed-length prefixes collide (two
   unrelated words share a prefix), so use two tiers: a long prefix scores fully, a short prefix scores less.
   Tune it with the quality test.
+- **Endings after a hyphen:** in agglutinative languages (Hungarian, Finnish, Turkish and others), case endings
+  attach to acronyms and loanwords with a hyphen (Hungarian `API-t`, `Git-et`). Drop the part after the hyphen
+  from query terms when the part before it is a known term.
 - **Aliases:** expand query terms through topic aliases, including English terms used inside non-English content.
+- **Concept synonyms:** members often describe a concept without naming it ("run it every five minutes" means a
+  scheduler; "people who filled in the form" means leads). Add query-side synonyms for these when the quality test
+  or the pilot's gaps show them, and re-run the full set after each addition.
 - **Ranking:**
   - a topic match (query → topic ids via aliases) beats a plain word match;
   - card type can break ties (a practice or pitfall for "how should I…", a definition for "what is…");

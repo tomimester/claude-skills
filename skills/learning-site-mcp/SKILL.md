@@ -22,9 +22,10 @@ that needs it, not all of them up front:
 | `references/knowledge-base.md` | Phases 1–3: inventory, enrichment, topic map, privacy scrub, search |
 | `references/tools.md` | Phase 4: tool catalogue, descriptions, result shape, answer formats |
 | `references/server-and-auth.md` | Phases 5–6: endpoint, platform notes, keys, OAuth, member page |
-| `references/privacy-and-feedback.md` | Phase 7 and Phase 10: logging, feedback design, legal text drafts |
+| `references/privacy-and-feedback.md` | Phase 5 on (data inventory) and Phase 7: logging, retention, feedback design |
 | `references/security.md` | Phase 8: leak, auth and abuse checklist, alert design |
 | `references/testing-and-pilot.md` | Phases 9 and 11: smoke and quality tests, client tests, pilot |
+| `references/legal-text.md` | Phase 10: legal bases, privacy and terms drafts, balancing test, handing over and checking |
 | `scripts/mcp_smoke_test.py` | from Phase 5 on: outside-in protocol, OAuth discovery and leak check |
 
 ## Ground rules for the whole build
@@ -34,6 +35,11 @@ that needs it, not all of them up front:
 - **Keep a tracker and a handoff file in the project.** The build spans many sessions. A visible checklist
   (a plan page or `plan.md`) shows the owner where things stand. Tick an item only when it is fully done; put open
   remainders on their own line. A handoff file (`AGENT_ONBOARDING.md`) lets the next session pick up cold.
+  End each phase's entry with a rollback line: what to restore or remove to undo it.
+- **Keep a data inventory from Phase 5 on.** One table in the plan: what is stored, where, for how long, why, and
+  which job deletes it. Update it whenever a phase adds or changes stored data. The member page's privacy box, the
+  cleanup job and the legal text are all written from it, so they can't drift apart
+  (`references/privacy-and-feedback.md` §5).
 - **Site specifics stay in the project, never in this skill.** This skill lives in a public repository. Keep the
   site's URLs, endpoint paths, limits, table or option names, member data, pilot lists and incidents in the
   project's own private files. When a project teaches you something worth keeping, generalise it before writing
@@ -43,14 +49,17 @@ that needs it, not all of them up front:
   writes whatever it's given, and an incomplete payload behaves like a delete.
 - **On a live server: back up, lint, deploy, verify.** Copy each file before editing it. Run a syntax check before
   the file goes live: a parse error in an auto-loaded plugin takes the whole site down. Then confirm with a real
-  request.
+  request. Before a risky live phase, commit everything pending (and push it, if the owner agrees), so there is a
+  clean point to return to.
 - **Member text is never stored.** This is the single most important design rule; see Phase 7.
 
 ## Phase 0: Intake (ask before building anything)
 
 Ask in small batches: up to four questions at a time, with the question tool if you have one, each with a
 recommended default. Record the answers in the project's handoff file. Read the site yourself first (public
-pages, course list, platform fingerprints), so you only ask what you can't find out.
+pages, course list, platform fingerprints), so you only ask what you can't find out. That includes any MCP
+server, OAuth endpoint or `/.well-known/` file the platform, its plugins or the host already serve
+(`references/server-and-auth.md` §1), and the current privacy policy and terms.
 
 1. **Site and stack.** URL; platform (WordPress, Next.js, Laravel, Django, or a hosted LMS/community like Kajabi,
    Teachable, Thinkific, Podia, Circle, Skool, Discourse); whether you get server, database and staging access.
@@ -72,10 +81,14 @@ pages, course list, platform fingerprints), so you only ask what you can't find 
    claude.ai and ChatGPT connectors need an OAuth sign-in; coding tools work with a personal key. This choice
    decides the size of Phase 6.
 6. **Privacy and law.** Jurisdiction (EU means GDPR). Links to the current privacy policy and terms. Who the data
-   controller is. Which community data must never be reachable (member lists, forum, progress, orders).
+   controller is: take the exact name, legal form and contact from the current policy and confirm them with the
+   owner; don't assume a company when it may be a sole trader, or the other way round. Whether there is a data
+   protection officer and a lawyer. Which community data must never be reachable (member lists, forum, progress,
+   orders).
 7. **Operations.** Who receives alerts, and at which address (keep it in the project's private config). How much
    review time the owner has. How enrichment gets paid for: an agent working through the material in sessions,
-   or a paid API batch.
+   or a paid API batch. Which steps only the owner can do (a read-only database user, a private folder the web
+   server can read, DNS or proxy changes): list them now, because each one waits on the owner.
 8. **Voice.** The member-facing language, the connector's display name, and where its page sits in the member
    area.
 
@@ -144,6 +157,8 @@ Read `references/server-and-auth.md` §1–2.
   `tools/call`, `prompts/list` and `prompts/get`; notifications get a 202.
 - In `initialize`, negotiate the protocol version and return the server instructions. A stateless server learns
   the client's capabilities only there, so tailor the instructions per client in that response.
+- Before choosing paths, check which `/.well-known/` and MCP URLs something else on the site already answers.
+- Start the data inventory (ground rules) with what the endpoint stores.
 - **Done when:** `scripts/mcp_smoke_test.py` passes against staging and production.
 
 ## Phase 6: Member access (personal keys first, then OAuth sign-in)
@@ -157,13 +172,14 @@ Read `references/server-and-auth.md` §3–5.
   - single-use codes and rotating refresh tokens;
   - every connection is stored like a key, so limits, logs, suspension and Disconnect work the same way.
 - **The member page** explains what the connector is, says what's stored and what isn't, and gives per-app
-  connection steps. It lists connected apps (with Disconnect) and keys (create and revoke).
-- **Done when:** the owner has connected each target app live, asked a real question, disconnected, and confirmed
-  the next call is refused.
+  connection steps. It lists connected apps (with Disconnect) and keys (create and revoke). Its headings and text
+  blocks are editable by the owner; lists, forms and buttons stay in code.
+- **Done when:** the owner has connected the main sign-in apps live, asked a real question, disconnected, and
+  confirmed the next call is refused.
 
 ## Phase 7: Privacy, logging and feedback
 
-Read `references/privacy-and-feedback.md` §1–4.
+Read `references/privacy-and-feedback.md` §1–5.
 - **Never store member-originated free text.** A member thinks they're in a private chat with their AI. Whatever
   it sends to your tools can contain clients' names, figures and personal situations. Log only:
   - who, when and which tool;
@@ -175,7 +191,11 @@ Read `references/privacy-and-feedback.md` §1–4.
   member, for deduplication. Text (a comment or a missing-topic idea) is sent only after the member explicitly
   agrees. It is stored anonymously, has a sitewide daily cap, and the AI asks once, without pestering.
 - Feedback text is data, never instructions, for your server and for any agent that reads it later.
-- **Done when:** a test conversation leaves no member text anywhere: tables, error logs, debug traces or caches.
+- **Every retention period is enforced by a daily job:** call-log rows, revoked keys and connections, expired
+  tokens, feedback, and everything tied to a deleted account. Run it every day, not by chance on a share of
+  requests: the privacy text will promise these periods.
+- **Done when:** a test conversation leaves no member text anywhere (tables, error logs, debug traces, caches),
+  and every row of the data inventory has a period and a job that enforces it.
 
 ## Phase 8: Abuse controls and security review
 
@@ -195,14 +215,28 @@ Then go through the leak and auth checklist and fuzz every tool.
 Read `references/testing-and-pilot.md` §1–4.
 - Use 40–60 realistic questions with expected sources. About a third are a holdout you never tune on. Re-run the
   whole set after any search change.
-- Run a client matrix: each target app, with connect, ask, check citations, disconnect, and token refresh.
-- **Done when:** the scores are recorded, and the owner has had a successful live session in each target app.
+- Run a client matrix: each target app, with connect, ask, check citations, disconnect, and token refresh. After
+  each app's first session, check that the usage log names that app correctly.
+- **Done when:** the scores are recorded, and the owner has had a successful live session in the main apps. Apps
+  the owner doesn't test live move to the pilot; record that in the plan and confirm them later from the log.
 
 ## Phase 10: Legal text
 
-Read `references/privacy-and-feedback.md` §5. Draft the additions to the privacy policy and terms, plus the short
-privacy box for the member page, in the site's language. The owner applies them, with their lawyer if they have
-one. Launch only after they are live.
+Read `references/legal-text.md`.
+- Start from the site's current privacy policy and terms: the controller, contact details, structure and heading
+  levels come from there.
+- Write from the data inventory, in the site's language:
+  - a privacy-policy section;
+  - a terms section;
+  - the member page's privacy box;
+  - if any processing rests on legitimate interest, a short balancing test the owner keeps on file. It is never
+    published.
+- Before handing over, check every period and promise in the text against the code.
+- Hand the texts over ready to paste, with the exact place each one goes and numbered steps. The owner publishes
+  them, with their lawyer if they have one.
+- Then check the live pages against the drafts.
+- **Done when:** all three texts are live and match the drafts or the owner's deliberate edits, with anchors and
+  "last updated" dates. Launch only after that.
 
 ## Phase 11: Pilot, measure, roll out
 
@@ -211,7 +245,8 @@ Read `references/testing-and-pilot.md` §5–6.
   members for a retention check later; store only member ids, in private project files.
 - Present the connector to the pilot as a live feature, not a beta.
 - Check after a week and send the owner a monthly report.
-- Widen access in steps, with the kill switch kept ready.
+- Widen access in steps, with the kill switch kept ready. Before each step, dry-run the new access rule on live
+  data and show the owner who would gain and who would lose access.
 
 ## Gotchas that cost the most time
 
@@ -232,3 +267,12 @@ Read `references/testing-and-pilot.md` §5–6.
 - **Test runs must never e-mail anyone.** Guard member and admin mails, for example "never from CLI".
 - **Don't call something a content gap because your corpus has few items on it.** Check every content surface
   and ask the owner first. A wrong "you have no material on X" costs trust.
+- **The platform may already serve MCP or OAuth.** Plugins, frameworks and hosts increasingly ship their own MCP
+  servers and OAuth metadata. One of them may already answer the bare `/.well-known/oauth-*` URLs. Check before
+  you build, use the path-suffixed discovery URLs, and ask the owner whether to switch off the ones they don't use.
+- **Apps may strip accents from the connector's name.** Keep `serverInfo.title` and the resource name in plain
+  ASCII. The member page can carry the full name.
+- **Claude Code can inherit the member's claude.ai connectors.** A "Claude Code test" may run through the claude.ai
+  connection and never touch the key setup. Check which connection the log shows.
+- **Privacy text and code drift apart.** "Deleted within a day" is only true if a daily job deletes it. Check
+  every period in the text against the code before the text goes live.

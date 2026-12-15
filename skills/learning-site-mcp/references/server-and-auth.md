@@ -30,7 +30,8 @@ describes the shape that worked with claude.ai, ChatGPT and Claude Code in late 
 - **`initialize` result:**
   - `protocolVersion`: echo the client's if you support it, otherwise your newest;
   - `capabilities` (`{"tools": {}, "prompts": {}}`);
-  - `serverInfo` (`name`, `version`, optional `title`);
+  - `serverInfo` (`name`, `version`, optional `title`). Keep `title` in plain ASCII: some apps strip accented
+    characters from the name they display;
   - `instructions` (tools.md §2).
 - **`MCP-Protocol-Version` header** on later requests: accept the versions you support, and answer `400` for an
   unknown one. If the header is missing, the spec says to assume `2025-03-26`.
@@ -50,6 +51,16 @@ describes the shape that worked with claude.ai, ChatGPT and Claude Code in late 
   no data.
 - **Kill switch:** one setting makes the endpoint answer `503` with a friendly message to everyone, checked
   before anything else.
+
+**Before choosing paths, check what's already there.** Plugins, frameworks, page builders, caching layers and
+hosts increasingly ship their own MCP servers, OAuth servers and agent-discovery files. One of them may already
+answer the bare `/.well-known/oauth-protected-resource` or `/.well-known/oauth-authorization-server` URL, with
+metadata that points somewhere else. Request those URLs and any `/mcp`-like paths, and list what answers. Then:
+- ask the owner whether to switch off the ones they don't use. Each is an extra way in, so list them in the
+  security review (security.md §1);
+- if a bare discovery URL has to stay with another component, use the path-suffixed forms
+  (`/.well-known/oauth-protected-resource/<mcp-path>`, and a path-based issuer if needed), and always send
+  `resource_metadata` in `WWW-Authenticate`, so clients never have to guess.
 
 ## §2 Platform notes
 
@@ -148,8 +159,10 @@ The member clicks Connect, logs in on your site, approves, and is done.
 
 **Client identification:** prefer CIMD to Dynamic Client Registration. The 2025-11-25 spec made CIMD the
 recommended way, later revisions move away from DCR, and in late 2026 the major AI apps used CIMD.
-- Accept only `client_id` URLs on an **allowlist of hosts**: the AI apps you support. Then fetch only those
-  documents, which removes the server-side request forgery surface.
+- Accept only `client_id` URLs on an **allowlist**: the AI apps you support. Then fetch only those documents,
+  which removes the server-side request forgery surface. A host-only allowlist is too loose, and exact URLs are
+  too strict: some apps use one fixed document, others a document per connection. Use exact URLs plus a few
+  strict, anchored patterns.
 - Fetch with HTTPS only, a short timeout, a size cap and no redirects. Cache good documents for hours and failed
   fetches for minutes, so a bad client_id can't make you fetch in a loop.
 - The document's `client_id` must equal the URL. The `redirect_uri` must match one of the document's
@@ -157,6 +170,25 @@ recommended way, later revisions move away from DCR, and in late 2026 the major 
   redirect.
 - If a client you need supports only DCR, add a registration endpoint with strict validation: a rate limit, a
   redirect allowlist, and expiry of unused registrations.
+
+**Known clients** (as seen in late 2026; these change, so check each app's current documentation and your OAuth
+log before relying on them):
+
+| App | `client_id` (CIMD) | `redirect_uri` |
+| --- | --- | --- |
+| claude.ai (web, desktop, mobile) | `https://claude.ai/oauth/mcp-oauth-client-metadata` | `https://claude.ai/api/mcp/auth_callback` |
+| Claude Code | `https://claude.ai/oauth/claude-code-client-metadata` | loopback: `http://localhost:<port>/…` or `http://127.0.0.1:<port>/…` |
+| ChatGPT | `https://chatgpt.com/oauth/client.json` | `https://chatgpt.com/connector_platform_oauth_redirect` |
+| ChatGPT, per connection | `https://chatgpt.com/oauth/<id>/client.json` | `https://chatgpt.com/connector/oauth/<id>` |
+| Codex | `https://chatgpt.com/oauth/codex/<id>/client.json` | loopback |
+
+- **Loopback redirects** (native apps on the member's computer) pick a port at run time. Compare scheme, host and
+  path, and accept any port (RFC 8252 §7.3).
+- **ChatGPT uses its stable client only if your authorization response carries `iss`** (RFC 9207). Without it, it
+  falls back to per-connection documents. Send `iss` on every authorization response, and accept the pattern too.
+- A client document may offer several token-endpoint auth methods (e.g. `private_key_jwt` and `none`). If you
+  support only `none`, use the intersection.
+- Store the app's display name with each connection, and use it in the call log and on the member page.
 
 **Authorize endpoint**
 - Require `response_type=code`, PKCE S256 (refuse `plain` or a missing challenge), and a known client and
@@ -200,7 +232,8 @@ help pages). Then:
 - ask one question;
 - disconnect on your member page and check that the next call is refused;
 - reconnect;
-- after an hour or more, confirm in the OAuth log that a token refresh succeeded.
+- after an hour or more, confirm in the OAuth log that a token refresh succeeded;
+- check that the call log names the app correctly, not with a generic label.
 
 ## §5 Member page and client setup
 
@@ -216,9 +249,17 @@ contents menu:
    - **claude.ai / Claude desktop / mobile:** Settings → Connectors → add custom connector → paste the URL →
      Connect → log in → Allow. Note which plans can add custom connectors.
    - **ChatGPT:** the current connector or app steps (developer mode if required).
-   - **Claude Code:** `claude mcp add --transport http <name> <url> --header "Authorization: Bearer <key>"`. The
-     key ends up in the config file, so treat that file like a password.
-   - **Cursor and similar:** an `mcp.json` entry with `url` and `headers.Authorization`.
+   - **Claude Code:** `claude mcp add --transport http <name> <url>`, then sign in when it asks (OAuth with a
+     loopback redirect). Or use a key: add `--header "Authorization: Bearer <key>"`. The key ends up in the config
+     file, so treat that file like a password. Members signed in to claude.ai may already see the connector in
+     Claude Code, inherited from their claude.ai account, with no setup at all.
+   - **Codex:** an `[mcp_servers.<name>]` entry in its `config.toml` with `url` and `bearer_token_env_var` (the
+     name of an environment variable that holds the key), or its sign-in flow where available.
+   - **Cursor and similar:** an `mcp.json` entry with `url` and `headers.Authorization`. An app started from the
+     Dock or Start menu doesn't see variables set in the shell, so the key usually goes literally into the file.
+     Some versions ignore custom headers when the server also offers OAuth; only a live test settles it.
+
+   Check each app's current setup docs before writing these steps: the commands and menu paths change.
 4. **Connected apps:** app name, connected since, last used (day), and a Disconnect button.
 5. **Keys:** create with a label (shown once, with copy), list, revoke.
 
@@ -227,7 +268,11 @@ Page mechanics:
 - anti-framing headers;
 - nonces on every form;
 - POST-redirect-GET, so a refresh never repeats an action;
-- a new key is displayed once from the server-side state, never via the URL.
+- a new key is displayed once from the server-side state, never via the URL;
+- **owner-editable texts.** Owners want to reword the page often, and the privacy box changes with the legal
+  text. Keep each heading and text block as a field with a default in code. Store only the fields the owner
+  changed, so later default changes still reach the untouched ones, and offer a reset per field. Lists, forms and
+  buttons stay in code. Sanitise what the owner saves as HTML.
 
 **Optional Claude Code plugin:** a small plugin with an `.mcp.json` whose `Authorization` header reads from a
 sensitive user-config value, served from your site through a `marketplace.json`, gives members a two-command

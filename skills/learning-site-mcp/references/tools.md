@@ -22,7 +22,7 @@ site name can go in the first tool so the AI links "ask <site>" to it.
 | `get_practices` | Practices and pitfalls for a topic or stage | `topic_ids` or `query`, `stage` |
 | `get_code_examples` | Code recipes from the course materials, with prerequisites | `topic_ids` or `query`, `language` |
 | `get_lesson` | One item's outline: chapters with time ranges, materials, link | `item_id` |
-| `summarize_section` | The transcript text of one time range, for the AI to summarise (bounded length) | `item_id`, `from`, `to` |
+| `summarize_section` | What one time range covers, for the AI to summarise: the chapter summaries plus the cards inside that range (bounded length). Not raw transcript text: raw transcripts aren't scrubbed of names (knowledge-base.md §6) | `item_id`, `from`, `to` |
 | `whats_new` | Items added since a date | `since` |
 | `prep_for_next_live` | What to watch or read before the next live session (only if the site runs them) | none |
 | `send_feedback` | The only write tool: ratings and consented text (privacy-and-feedback.md §4) | `rating`, `item_ids`, `tool`, `comment`, `topic`, `member_agreed` |
@@ -47,6 +47,10 @@ Guidance:
 
 **Argument descriptions** give the expected language, format and an example ("Start time, e.g. `12:34` or
 `1:02:31`"; "Ids from earlier results, e.g. `card:46:3`").
+
+**Trigger names.** Members mention the site in their own words: the brand, the course title, the teacher's name,
+abbreviations, and spellings without accents. Put these names into the first tool's description and into the
+server instructions, so the AI reaches for your tools when a member uses one of them.
 
 **Server instructions** (returned in `initialize`) are a short paragraph:
 - what the site is, and who the members are;
@@ -96,6 +100,10 @@ predictable:
 - Ids are stable, so feedback can reference them.
 - Keep results small: aim for under 10–15k characters. Return the top few results with a way to ask for more,
   not everything.
+- **List tools are the exception: the whole list must fit.** Test each tool's largest possible result against
+  your size cap. A `list_topics` cut off at the cap looks complete to the AI, so it plans from part of the map
+  without knowing it. Return a compact form of everything (id and name) when no filter is given, and the details
+  per area.
 - Tool errors (bad argument, unknown id) come back as a normal result with `isError: true` and a message the AI
   can act on ("unknown topic id; call list_topics first"). Use JSON-RPC errors only for protocol problems.
 - Content is data. Strip control characters, cap field lengths, and keep server-written guidance (`how_to_use`)
